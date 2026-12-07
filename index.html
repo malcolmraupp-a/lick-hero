@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#14110e">
 <title>Lick Hero</title>
-<meta name="claude:search" content="A guitar practice game that listens to a real guitar through the microphone. It has a tuner, a bend trainer with a vibrato meter, and a scrolling Guitar Hero style lick trainer for blues licks in A minor pentatonic, with streaks and XP. It looks like a gold amp faceplate on black tolex.">
+<meta name="claude:search" content="A guitar practice game that listens to a real guitar through the microphone. It has a tuner, a bend trainer with a vibrato meter, a scrolling Guitar Hero style lick trainer for blues licks, and a Lick Lab that grades a lick you improvise, with streaks and XP. It looks like a gold amp faceplate on black tolex.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -67,6 +67,7 @@ button:disabled{opacity:.45}
     <button class="mode" data-go="bend"><b>Bend Check</b><span>Hit the target pitch</span></button>
     <button class="mode" data-go="vib"><b>Vibrato</b><span>Width and speed meter</span></button>
     <button class="mode" data-go="licks"><b>Lick Hero</b><span>Play the scrolling tab</span></button>
+    <button class="mode" data-go="lab" style="grid-column:1/-1"><b>Lick Lab</b><span>Play your own lick and get it graded</span></button>
   </div>
   <button class="ghost" style="width:100%;margin-top:10px" data-go="settings">Settings</button>
 </section>
@@ -150,6 +151,39 @@ input[type=range]{width:100%;accent-color:var(--panel);height:32px}
 select{font:16px Inter,sans-serif;min-height:48px;border-radius:12px;background:var(--tolex);color:var(--ink);border:1.5px solid var(--line);padding:0 12px}
 .meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--good)}
 </style>
+<style>
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.opts label{display:grid;gap:4px;font-size:13px;color:var(--dim)}
+.rec{width:100%;margin-top:12px;font:800 20px Rubik,sans-serif;min-height:60px}
+.beat{display:flex;gap:6px;justify-content:center;margin:12px 0}.beat i{width:14px;height:14px;border-radius:50%;background:var(--line)}.beat i.on{background:var(--hot)}
+.card{background:var(--tolex);border:1.5px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.grade{display:flex;align-items:center;gap:16px}.grade .big{font-size:76px;color:var(--panel)}
+.verdict{font:700 22px Rubik,sans-serif}
+.cat{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.cat .meter i{background:var(--panel)}.cat span:last-child{text-align:right;color:var(--dim)}
+.note2{font-size:13px;color:var(--dim);margin:-4px 0 8px 8.1em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips span{background:#2a241d;border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px}
+.fix{border-left:4px solid var(--hot);padding-left:12px}
+pre.tab{background:#0f0d0b;border-radius:12px;padding:12px;overflow-x:auto;font:14px/1.35 ui-monospace,Menlo,Consolas,monospace;color:var(--panel2);margin:8px 0 0}
+.mine{display:grid;gap:8px;margin-top:8px}
+.mine div{display:flex;gap:8px;align-items:center;background:#0f0d0b;border-radius:12px;padding:8px 8px 8px 12px}
+.mine div b{flex:1;font-weight:600}.mine button{min-height:40px;padding:8px 12px;font-size:14px}
+</style>
+<section class="screen" id="lab">
+  <div class="head"><button class="ghost" data-back>Back</button><h1>Lick Lab</h1></div>
+  <p class="dim" style="margin-top:0">Play your own lick over the click and get graded on how it fits, how it sounds, and where you'd use it. Single notes only.</p>
+  <div class="opts">
+    <label>Key<select id="xKey"></select></label>
+    <label>Tempo<select id="xBpm"><option>60</option><option selected>70</option><option>80</option><option>90</option><option>100</option><option>120</option></select></label>
+    <label>Length<select id="xBars"><option value="2">2 bars</option><option value="4" selected>4 bars</option></select></label>
+  </div>
+  <div class="beat" id="xBeat"></div>
+  <div class="msg" id="xMsg" style="text-align:center">4 clicks to count in, then play</div>
+  <button class="hot rec" id="xRec">Record</button>
+  <div id="xOut"></div>
+  <div class="card"><h3>My Licks</h3><div class="mine" id="xMine"></div></div>
+</section>
+
 <section class="screen" id="results">
   <div class="res"><div class="dim">Session complete</div><div class="big" id="rXp">+0 XP</div><div class="msg" id="rStreak"></div><p class="dim" id="rSum"></p></div>
   <button class="hot" style="width:100%" data-home>Done</button>
@@ -173,7 +207,7 @@ select{font:16px Inter,sans-serif;min-height:48px;border-radius:12px;background:
 {
 // ---------- storage ----------
 const KEY='lickhero.v1';
-const def={xp:0,streak:0,last:'',bpm:{},sens:6,forgive:1,lat:120,click:6};
+const def={xp:0,streak:0,last:'',bpm:{},sens:6,forgive:1,lat:80,click:6};
 let S=def;
 try{S=Object.assign({},def,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -241,12 +275,13 @@ function loop(){
   an.getFloatTimeDomainData(buf);
   const now=ctx.currentTime;
   let r=0;for(let i=0;i<buf.length;i+=4)r+=buf[i]*buf[i];lvl=Math.sqrt(r/(buf.length/4));
-  const p=detectPitch(buf,ctx.sampleRate,gate());
+  const p=detectPitch(buf.subarray(buf.length-2048),ctx.sampleRate,gate());   // newest 2048 samples, so notes register quickly
   if(p&&p.clarity>0.75&&p.f>70&&p.f<1400){
     const m=midiOf(p.f);hist.push(m);if(hist.length>3)hist.shift();
     const med=[...hist].sort((a,b)=>a-b)[hist.length>>1];
     pitch={m:med,f:freqOf(med),t:now};trace.push({t:now,m:med});
-  }else{hist.length=0;if(pitch&&now-pitch.t>0.12)pitch=null}
+    if(X)rec.push({t:now,m:med,rms:lvl});
+  }else{hist.length=0;if(pitch&&now-pitch.t>0.12)pitch=null;if(X)rec.push({t:now,m:null,rms:lvl})}
   while(trace.length&&now-trace[0].t>4)trace.shift();
   tick(now);
   requestAnimationFrame(loop);
@@ -268,7 +303,7 @@ function pluck(m,at,dur,bend){
 }
 function click(at,accent){
   if(!S.click)return;
-  const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=accent?1600:1100;
+  const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=accent?2600:2000;
   g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(0.06*S.click,at+0.002);g.gain.exponentialRampToValueAtTime(0.0001,at+0.04);
   o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.05);
 }
@@ -278,11 +313,13 @@ let screen='home',session=null;
 function go(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));screen=id;
   if(id!=='licks')stopLick();
+  if(id!=='lab'&&X)stopLab(false);
   if(id==='home')drawStats();
   if(id==='tuner')$('tunedNext').style.display=session?'block':'none';
   if(id==='bend')newBend();
   if(id==='licks')openLicks();
   if(id==='settings')openSettings();
+  if(id==='lab')openLab();
   window.scrollTo(0,0);
 }
 document.addEventListener('click',async e=>{
@@ -384,11 +421,11 @@ let L=null,cur=LICKS[0];
 const bpmOf=id=>S.bpm[id]||60;
 function openLicks(){
   if(!session)$('lTitle').textContent='Lick Hero';
-  $('lPick').innerHTML=(session?[]:LICKS).map(l=>`<button class="lick ${l===cur?'sel':''}" data-l="${l.id}"><b>${l.name}</b><span class="small">${bpmOf(l.id)} bpm</span></button>`).join('');
+  $('lPick').innerHTML=(session?[]:allLicks()).map(l=>`<button class="lick ${l===cur?'sel':''}" data-l="${l.id}"><b>${l.name}</b><span class="small">${bpmOf(l.id)} bpm</span></button>`).join('');
   $('lPct').textContent='-';$('lMsg').textContent='Tap Hear it, then Play';$('lInfo').textContent=cur.name+' · '+bpmOf(cur.id)+' bpm';
   drawHW(null);
 }
-$('lPick').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b||L)return;cur=LICKS.find(l=>l.id===b.dataset.l);openLicks()});
+$('lPick').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b||L)return;cur=allLicks().find(l=>l.id===b.dataset.l);openLicks()});
 function buildChart(lick,bpm,startAt,reps){
   const spb=60/bpm,ev=[];let beat=4;   // 4-beat count-in
   for(let r=0;r<reps;r++){
@@ -434,7 +471,7 @@ function finishLick(hits,total){
   if(session){session.lickXp+=gained;session.lickPcts.push(pct);session.li++;setTimeout(()=>{if(screen==='licks')nextSessionLick()},2200)}
   else openLickInfo();
 }
-function openLickInfo(){$('lInfo').textContent=cur.name+' · '+bpmOf(cur.id)+' bpm';[...document.querySelectorAll('#lPick [data-l]')].forEach(b=>{const l=LICKS.find(x=>x.id===b.dataset.l);b.querySelector('.small').textContent=bpmOf(l.id)+' bpm'})}
+function openLickInfo(){$('lInfo').textContent=cur.name+' · '+bpmOf(cur.id)+' bpm';[...document.querySelectorAll('#lPick [data-l]')].forEach(b=>{const l=allLicks().find(x=>x.id===b.dataset.l);b.querySelector('.small').textContent=bpmOf(l.id)+' bpm'})}
 function drawHW(now){
   const cv=$('hwCan'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;
   if(!w)return;if(cv.width!==Math.round(w*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
@@ -459,6 +496,161 @@ function drawHW(now){
   }
   if(pitch&&L){const y=top+lane*2.5;g.fillStyle='#f3ead6';g.font='700 13px Inter,sans-serif';g.fillText('Hearing '+nameOf(pitch.m),w-110,14)}
 }
+
+// ---------- lick lab ----------
+const MINP=[0,3,5,7,10],MAJP=[0,2,4,7,9];
+let X=null;const rec=[];
+const allLicks=()=>LICKS.concat((S.mine||[]).map(u=>({id:u.id,name:u.name,notes:u.notes})));
+$('xKey').innerHTML=NAMES.map((n,i)=>`<option value="${i}" ${i===9?'selected':''}>${n}</option>`).join('');
+function openLab(){if(!X){$('xOut').innerHTML='';$('xMsg').textContent='4 clicks to count in, then play'}drawMine()}
+$('xRec').onclick=()=>{if(X){stopLab(false);return}startLab()};
+function startLab(){
+  const bpm=+$('xBpm').value,bars=+$('xBars').value,spb=60/bpm,t0=ctx.currentTime+0.3,beats=4+bars*4;
+  for(let b=0;b<beats;b++)click(t0+b*spb,b%4===0);
+  X={bpm,spb,t0,start:t0+4*spb,end:t0+beats*spb,root:+$('xKey').value};
+  rec.length=0;$('xRec').textContent='Stop';$('xOut').innerHTML='';
+  $('xBeat').innerHTML='<i></i><i></i><i></i><i></i>';
+}
+function stopLab(analyze){
+  const x=X;X=null;$('xRec').textContent='Record again';
+  $('xBeat').querySelectorAll('i').forEach(i=>i.classList.remove('on'));
+  if(analyze&&x){const r=analyzeLick(rec.slice(),x);showReport(r,x)}else $('xMsg').textContent='Stopped';
+}
+function tickLab(now){
+  if(!X)return;const b=Math.floor((now-X.t0)/X.spb);
+  $('xBeat').querySelectorAll('i').forEach((el,i)=>el.classList.toggle('on',b>=0&&b%4===i));
+  $('xMsg').textContent=now<X.start?'Count in: '+Math.max(1,b+1):'Recording, bar '+(Math.floor((now-X.start)/X.spb/4)+1);
+  if(now>X.end+0.4)stopLab(true);
+}
+// split the pitch track into notes; bends stay inside one note because they glide
+function segment(fr,lat){
+  const notes=[];let cur=null,prevR=0;
+  const push=c=>{if(c.ms.length<3||c.end-c.start<0.05)return;const n=finishNote(c);
+    if(n.bend){const i=c.ms.findIndex(m=>m>n.base+0.2),j=c.ms.findIndex(m=>m>=n.peak-0.2);
+      if(i>0&&j>=i&&c.ts[j]-c.ts[i]<0.045){push({start:c.start,end:c.ts[i-1],ms:c.ms.slice(0,i),ts:c.ts.slice(0,i)});push({start:c.ts[i],end:c.end,ms:c.ms.slice(i),ts:c.ts.slice(i)});return}}
+    notes.push(n)};
+  const close=()=>{if(cur)push(cur);cur=null};
+  for(const f of fr){
+    const t=f.t-lat;
+    if(f.m==null){if(cur&&t-cur.end>0.07)close();prevR=f.rms;continue}
+    const attack=f.rms>prevR*1.7&&f.rms>gate()*2.5;prevR=f.rms;
+    if(cur){const last=cur.ms[cur.ms.length-1];if(Math.abs(f.m-last)>0.6||(attack&&t-cur.start>0.12))close()}
+    if(!cur)cur={start:t,end:t,ms:[],ts:[]};
+    cur.ms.push(f.m);cur.ts.push(t);cur.end=t;
+  }
+  close();return notes;
+}
+function finishNote(c){
+  const head=c.ms.slice(0,Math.min(4,c.ms.length)).sort((a,b)=>a-b),base=head[head.length>>1];
+  const peak=Math.max(...c.ms),bend=peak-base>0.7?peak-base:0;
+  return {start:c.start,end:c.end,dur:Math.max(0.05,c.end-c.start),base,peak,bend,ms:c.ms,ts:c.ts};
+}
+const clamp=v=>Math.max(0,Math.min(1,v));
+function analyzeLick(fr,x){
+  const lat=S.lat/1000;
+  const notes=segment(fr.filter(f=>f.t-lat>=x.start-x.spb*0.5&&f.t-lat<=x.end+0.3),lat);
+  if(notes.length<2)return {empty:true};
+  const rel=m=>(((Math.round(m)-x.root)%12)+12)%12,R=NAMES[x.root];
+  let mi=0,ma=0;notes.forEach(n=>{const r=rel(n.bend?n.peak:n.base);if(r===3||r===10)mi++;if(r===2||r===4||r===9)ma++});
+  const major=ma>mi,set=major?MAJP:MINP,blue=major?[3]:[4,6];
+  // fit
+  let fit=0;const outs=[];
+  notes.forEach(n=>{const pcs=n.bend?[rel(n.base),rel(n.peak)]:[rel(n.base)];let s=0;
+    pcs.forEach(r=>{s+=set.includes(r)?1:r===6||blue.includes(r)?(n.dur<0.35?0.8:0.4):0});s/=pcs.length;fit+=s;if(s<0.5)outs.push(nameOf(n.base).replace(/-?\d+$/,''))});
+  fit/=notes.length;
+  // pitch: bends land on a real note and in-tune fretted notes
+  const bends=notes.filter(n=>n.bend);let worst=null,bs=0;
+  bends.forEach(n=>{const off=(n.peak-Math.round(n.peak))*100,ab=Math.abs(off);bs+=ab<15?1:ab<30?0.7:ab<45?0.4:0.15;if(!worst||ab>Math.abs(worst.off))worst={off,n}});
+  const flat=notes.filter(n=>!n.bend),tun=flat.length?flat.reduce((a,n)=>a+Math.abs(n.base-Math.round(n.base))*100,0)/flat.length:0;
+  const tune=clamp(1-(tun-8)/30),pitchS=bends.length?0.6*bs/bends.length+0.4*tune:tune;
+  // resolution
+  const last=notes[notes.length-1],lr=rel(last.bend?last.peak:last.base),held=last.dur>=0.4;
+  let res=lr===0?1:lr===7?0.8:(major?[4,9]:[3,10]).includes(lr)?0.65:0.35;if(!held)res-=0.15;res=clamp(res);
+  // rhythm: nearest straight 8th or triplet (swing) gridline
+  // one grid for the whole lick (straight 8ths or swung triplets); a steady offset is mic delay, not the player
+  const devFor=gs=>{const d=notes.map(n=>{const p=n.start-x.start;return p-Math.round(p/gs)*gs});const off=Math.max(-0.06,Math.min(0.06,d.reduce((a,b)=>a+b,0)/d.length));return d.reduce((a,v)=>a+Math.abs(v-off),0)/d.length*1000};
+  const mdev=Math.min(devFor(x.spb/2),devFor(x.spb/3));
+  const rhythm=clamp(1-(mdev-25)/75);
+  // space
+  const W=x.end-x.start,npb=notes.length/(W/x.spb);
+  let streak=0,maxStreak=0;notes.forEach((n,i)=>{const gap=i?n.start-notes[i-1].end:9;if(n.dur>=x.spb*0.9||gap>=x.spb*0.5){streak=0}else streak+=(i?n.start-notes[i-1].start:0)/x.spb;maxStreak=Math.max(maxStreak,streak)});
+  const dens=npb<0.35?npb/0.35:npb>1.5?clamp(1-(npb-1.5)/1.5):1;
+  const space=Math.min(dens,clamp(1-(maxStreak-4)/6));const busy=npb>1.5||maxStreak>4;
+  // phrasing
+  const iv=[];for(let i=1;i<notes.length;i++)iv.push(Math.round(notes[i].base)-Math.round(notes[i-1].base));
+  let run=1,best=1,dir=0,turns=0;
+  iv.forEach((d,i)=>{const s=Math.sign(d);if(s&&Math.abs(d)<=3&&s===dir){run++}else run=s&&Math.abs(d)<=3?2:1;if(s&&dir&&s!==dir)turns++;if(s)dir=s;best=Math.max(best,run)});
+  const runy=best>=5;let motif=false;for(let i=0;i+1<iv.length&&!motif;i++)for(let j=i+2;j+1<iv.length;j++)if(iv[i]===iv[j]&&iv[i+1]===iv[j+1]&&(iv[i]||iv[i+1])){motif=true;break}
+  const durs=notes.map(n=>n.dur),dm=durs.reduce((a,b)=>a+b,0)/durs.length,cv=Math.sqrt(durs.reduce((a,d)=>a+(d-dm)**2,0)/durs.length)/dm;
+  const phr=clamp(0.4+(motif&&!runy?0.2:0)+Math.min(0.2,cv/0.4*0.2)+(turns>=2?0.2:0.1)-(runy?0.15+0.3*best/notes.length:0)-(notes.length<3?0.2:0));
+  // vibrato on long notes
+  const longs=notes.filter(n=>n.dur>=0.5);let vib=null,vs=null;
+  if(longs.length){const L0=longs.reduce((a,b)=>b.dur>a.dur?b:a);const k=Math.floor(L0.ms.length*0.4),ms=L0.ms.slice(k),ts=L0.ts.slice(k);
+    if(ms.length>12){const mean=ms.reduce((a,b)=>a+b,0)/ms.length;vs=vibStats(ms.map((m,i)=>({t:ts[i],c:(m-mean)*100})));
+      vib=vs.width<12?0.3:vs.rate>=3.5&&vs.rate<=8&&vs.width<=110?0.7+0.3*vs.even:0.5}}
+  const cats=[['Fits the key',fit,30],['Bends and tuning',pitchS,10],['Ending',res,10],['Rhythm',rhythm,20],['Space',space,10],['Phrasing',phr,15]];
+  if(vib!=null)cats.push(['Vibrato',vib,5]);
+  const tw=cats.reduce((a,c)=>a+c[2],0);let score=Math.round(cats.reduce((a,c)=>a+c[1]*c[2],0)/tw*100);
+  if(fit<0.6)score=Math.min(score,58);else if(fit<0.75)score=Math.min(score,70);   // out-of-key licks can't be gig-ready
+  // where it fits
+  const span=last.end-notes[0].start,nps=notes.length/Math.max(0.5,span);
+  const fits=[lr===0?'Ending lick: lands home on '+R:lr===7?'Question phrase: ends on the 5th, wants an answer':'Middle phrase: good for keeping a solo moving',
+    major?`Sweet, Mayer-style major sound. Best over the ${R} chord`:bends.length||outs.length?'Gritty blues sound. Works anywhere in the 12-bar':'Minor pentatonic sound. Works anywhere in the 12-bar',
+    nps>4?'High energy: use it as a build-up near the end of a solo':nps<1.6?'Slow and vocal: a strong way to open a solo':'Medium energy: fits mid-solo'];
+  // the one thing to fix
+  const tips={'Fits the key':`${outs.length} note${outs.length===1?' was':'s were'} outside the scale (${[...new Set(outs)].join(', ')}). Stay in the box, or only pass through those notes quickly.`,
+    'Bends and tuning':worst&&Math.abs(worst.off)>=15?`Your bend from ${nameOf(worst.n.base)} landed ${Math.round(Math.abs(worst.off))} cents ${worst.off<0?'flat. Push it a little further':'sharp. Ease off a little'}. Use Bend Check to drill it.`:'A few fretted notes were out of tune. Retune, and press just behind the fret without squeezing.',
+    'Ending':`End on ${R}, the root, and let it ring for at least a beat. That makes the lick sound finished.`,
+    'Rhythm':`Your notes were about ${Math.round(mdev)} ms off the beat on average. Lock in with the click: start slower and tap your foot.`,
+    'Space':busy?'It never breathes. Play a short idea, then rest for a beat before the next one.':'Too sparse. Fill in a little more, around 3 to 5 notes a bar.',
+    'Phrasing':best>=5?'That was mostly a straight scale run. Play a short 3-note idea, then repeat it with one change.':'Mix long and short notes, and change direction more. Repeating a little idea makes it sound intentional.',
+    'Vibrato':vs&&vs.width<12?'Your long notes are dead still. Add vibrato to them.':'Your vibrato is uneven. Use the Vibrato screen to make each wobble the same size and speed.'};
+  const lowC=cats.slice().sort((a,b)=>(1-b[1])*b[2]-(1-a[1])*a[2])[0];
+  const fix=lowC[1]>=0.9?'Nothing big to fix. Try the same idea starting on a different beat, or bump the tempo up.':tips[lowC[0]];
+  return {notes,cats,score,fits,fix,major,root:x.root,spb:x.spb,vs};
+}
+function boxTab(notes,root){
+  const p=((root-4)%12+12)%12;let prev=3;
+  const pos=notes.map(n=>{const m=Math.round(n.base);let bst=null;
+    for(let s=0;s<6;s++){const f=m-OPEN[s];if(f<0||f>22)continue;const cost=(f>=p&&f<=p+3?0:f>=p-1&&f<=p+4?3:10+Math.abs(f-p))+Math.abs(s-prev)*0.4;if(!bst||cost<bst.cost)bst={s,f,cost}}
+    if(!bst)bst={s:0,f:Math.max(0,m-40)};prev=bst.s;const b=Math.round(n.bend);return {s:bst.s,f:bst.f,b,lab:b?`${bst.f}b${bst.f+b}`:String(bst.f)}});
+  const lines=[5,4,3,2,1,0].map(s=>SNAME[s]+'|-'+pos.map(q=>(q.s===s?q.lab:'').padEnd(q.lab.length,'-')+'--').join('')+'|');
+  return {pos,text:lines.join('\n')};
+}
+let lastLab=null;
+function showReport(r,x){
+  const out=$('xOut');
+  if(r.empty){out.innerHTML='<div class="card"><div class="verdict">I didn\'t hear enough notes</div><p class="dim">Play a bit louder, get the phone closer, or raise Sensitivity in Settings.</p></div>';$('xMsg').textContent='Try again';return}
+  const g=r.score>=88?'A':r.score>=75?'B':r.score>=62?'C':r.score>=50?'D':'F';
+  const v=r.score>=80?'Gig-ready':r.score>=65?'Serviceable':r.score>=50?'Getting there':'Needs work';
+  const tab=boxTab(r.notes,r.root);lastLab={r,tab,x};
+  out.innerHTML=`<div class="card"><div class="grade"><div class="big">${g}</div><div><div class="verdict">${v}</div><div class="dim">${r.score}/100 · ${r.notes.length} notes · ${r.major?'major':'minor'} pentatonic</div></div></div>
+   ${r.cats.map(c=>`<div class="cat"><span>${c[0]}</span><div class="meter"><i style="width:${Math.round(c[1]*100)}%"></i></div><span>${Math.round(c[1]*100)}</span></div>`).join('')}
+   ${r.vs?`<div class="small dim">Vibrato on your longest note: ${Math.round(r.vs.width)} cents wide, ${r.vs.rate.toFixed(1)} per second.</div>`:''}</div>
+   <div class="card"><h3>Where it fits</h3><div class="chips">${r.fits.map(f=>`<span>${f}</span>`).join('')}</div></div>
+   <div class="card fix"><h3>Fix this first</h3><p style="margin:6px 0 0">${r.fix}</p></div>
+   <div class="card"><h3>What I heard</h3><pre class="tab" id="xTab"></pre><p class="small dim">My best guess at where you played it, around the ${NAMES[r.root]} box.</p>
+   <div class="row"><button class="ghost" id="xHear">Hear it back</button><button id="xSave">Save to My Licks</button></div></div>`;
+  $('xTab').textContent=tab.text;
+  $('xMsg').textContent='Graded. Record again any time';
+  S.xp+=10;save();
+  $('xHear').onclick=()=>{const t0=ctx.currentTime+0.1,s0=r.notes[0].start;r.notes.forEach(n=>pluck(Math.round(n.base),t0+n.start-s0,n.dur,Math.round(n.bend)))};
+  $('xSave').onclick=()=>{
+    S.mine=S.mine||[];if(S.mine.length>=20)S.mine.shift();
+    const ln=r.notes.length,notes=tab.pos.map((q,i)=>{const nx=i<ln-1?r.notes[i+1].start:r.notes[i].end+r.spb;const d=Math.max(0.5,Math.round((nx-r.notes[i].start)/r.spb*2)/2);const o={s:q.s,f:q.f,d};if(q.b)o.b=q.b;return o});
+    S.mine.push({id:'u'+Date.now(),name:'My lick '+(S.mine.length+1),score:r.score,key:NAMES[r.root],notes,tab:tab.text});save();
+    $('xSave').textContent='Saved';$('xSave').disabled=true;drawMine();
+  };
+}
+function drawMine(){
+  const m=S.mine||[];
+  $('xMine').innerHTML=m.length?m.map(u=>`<div><b>${u.name}</b><span class="small dim">${u.score}/100</span><button class="ghost" data-pr="${u.id}">Practice</button><button class="ghost" data-del="${u.id}">Delete</button></div>`).join(''):'<p class="small dim" style="margin:0">Save a lick you like and it shows up here. You can then practice it in Lick Hero.</p>';
+}
+$('xMine').addEventListener('click',e=>{
+  const pr=e.target.closest('[data-pr]'),del=e.target.closest('[data-del]');
+  if(pr){cur=allLicks().find(l=>l.id===pr.dataset.pr)||cur;go('licks');return}
+  if(del){if(!del.dataset.sure){del.dataset.sure=1;del.textContent='Sure?';return}S.mine=(S.mine||[]).filter(u=>u.id!==del.dataset.del);save();drawMine()}
+});
 
 // ---------- daily session ----------
 $('goSession').onclick=async()=>{if(!(await startMic()))return;
@@ -495,11 +687,12 @@ function tick(now){
   else if(screen==='bend')tickBend(now,dt);
   else if(screen==='vib')tickVib(now);
   else if(screen==='licks')tickLick(now);
+  else if(screen==='lab')tickLab(now);
   else if(screen==='settings')$('lvl').style.width=Math.min(100,lvl/gate()*20)+'%';
 }
 new ResizeObserver(()=>{if(screen==='licks'&&!L)drawHW(null)}).observe(document.body);
 drawStats();
-window.__lh={detectPitch,midiOf,LICKS,OPEN,buildChart,vibStats,get S(){return S},get pitch(){return pitch},get L(){return L},get B(){return B},get ctx(){return ctx},go};
+window.__lh={detectPitch,midiOf,LICKS,OPEN,buildChart,vibStats,get S(){return S},get pitch(){return pitch},get L(){return L},get B(){return B},get ctx(){return ctx},get X(){return X},rec,segment,analyzeLick,boxTab,go};
 }
 </script>
 </body>
