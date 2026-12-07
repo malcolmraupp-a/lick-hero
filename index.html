@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14110e">
+<title>Lick Hero</title>
+<meta name="claude:search" content="A guitar practice game that listens to a real guitar through the microphone. It has a tuner, a bend trainer with a vibrato meter, and a scrolling Guitar Hero style lick trainer for blues licks in A minor pentatonic, with streaks and XP. It looks like a gold amp faceplate on black tolex.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a practice amp you play through, warm and a little loud
+   IDEA: the gold control panel of a small Marshall combo on black tolex
+   PICTURE: the live readout (needle, bend gauge, scrolling tab highway) is always the big thing
+   COLOUR and TYPE: tolex black, faceplate gold, cream text, one hot red for "hit"; Rubik + Inter
+   LAYOUT: one column, phone first, big thumb buttons at the bottom of each screen */
+:root{color-scheme:dark;--bg:#14110e;--tolex:#1d1915;--panel:#c9a24a;--panel2:#e0c27a;--ink:#f3ead6;--dim:#a89c86;--hot:#ff5a36;--good:#7fd17a;--line:#3a332b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background-image:repeating-linear-gradient(45deg,#ffffff05 0 2px,transparent 2px 6px)}
+h1,h2,h3,.big{font-family:Rubik,Inter,sans-serif;line-height:1.05;margin:0}
+button{font:600 16px Inter,sans-serif;min-height:48px;border-radius:12px;border:0;padding:12px 18px;cursor:pointer;color:var(--bg);background:var(--panel)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button.hot{background:var(--hot);color:#fff}
+button:disabled{opacity:.45}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+.screen{display:none}.screen.on{display:block}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 0}
+.dim{color:var(--dim)}.small{font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.logo{font:800 26px Rubik,sans-serif;letter-spacing:-.5px}.logo b{color:var(--panel)}
+.mic{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.dot{width:10px;height:10px;border-radius:50%;background:#5a5048}.dot.live{background:var(--good);box-shadow:0 0 10px var(--good)}
+.plate{background:linear-gradient(180deg,var(--panel2),var(--panel));color:#2a2014;border-radius:16px;padding:16px;box-shadow:inset 0 1px 0 #fff6,0 6px 0 #0006}
+.plate h2{font-size:15px;margin-bottom:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.stats .big{font-size:30px}.stats .small{color:#5a4524}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.mode{background:var(--tolex);color:var(--ink);border:1.5px solid var(--line);text-align:left;padding:14px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between}
+.mode b{font:700 18px Rubik,sans-serif}.mode span{font-weight:400;font-size:13px;color:var(--dim)}
+.start{width:100%;margin-top:14px;font:800 20px Rubik,sans-serif;min-height:64px;background:var(--hot);color:#fff;box-shadow:0 5px 0 #8a2a14}
+.err{background:#3a1a12;border:1px solid var(--hot);border-radius:12px;padding:12px;margin:12px 0;display:none}
+</style>
+<section class="screen on" id="home">
+  <div class="top"><div class="logo">Lick <b>Hero</b></div><div class="mic"><span class="dot" id="micDot"></span><span id="micTxt">Mic off</span></div></div>
+  <div class="plate">
+    <div class="stats">
+      <div><div class="big" id="sStreak">0</div><div class="small">day streak</div></div>
+      <div><div class="big" id="sLevel">1</div><div class="small">level</div></div>
+      <div><div class="big" id="sXp">0</div><div class="small">XP</div></div>
+    </div>
+  </div>
+  <div class="err" id="micErr"></div>
+  <button class="start" id="goSession">Start today's session</button>
+  <p class="small dim" style="text-align:center;margin:8px 0 0">Tune, 5 bends, 2 licks. About 10 minutes.</p>
+  <div class="modes">
+    <button class="mode" data-go="tuner"><b>Tuner</b><span>Get in tune first</span></button>
+    <button class="mode" data-go="bend"><b>Bend Check</b><span>Hit the target pitch</span></button>
+    <button class="mode" data-go="vib"><b>Vibrato</b><span>Width and speed meter</span></button>
+    <button class="mode" data-go="licks"><b>Lick Hero</b><span>Play the scrolling tab</span></button>
+  </div>
+  <button class="ghost" style="width:100%;margin-top:10px" data-go="settings">Settings</button>
+</section>
+
+<style>
+.head{display:flex;align-items:center;gap:10px;margin-bottom:14px}.head h1{font-size:28px;flex:1}
+.head button{flex:none;min-width:48px;padding:0 14px}
+.gauge{position:relative;height:200px;background:var(--tolex);border:1.5px solid var(--line);border-radius:16px;overflow:hidden}
+.gauge .note{position:absolute;left:0;right:0;top:22px;text-align:center;font:800 72px Rubik,sans-serif}
+.gauge .sub{position:absolute;left:0;right:0;top:104px;text-align:center;color:var(--dim)}
+.scale{position:absolute;left:8%;right:8%;bottom:28px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--hot),#e0b84a 40%,var(--good) 50%,#e0b84a 60%,var(--hot))}
+.needle{position:absolute;bottom:16px;width:4px;height:30px;margin-left:-2px;background:var(--ink);border-radius:2px;left:50%;transition:left .08s}
+.strings{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:12px}
+.strings div{text-align:center;padding:10px 0;border-radius:10px;background:var(--tolex);border:1.5px solid var(--line);font:700 18px Rubik,sans-serif}
+.strings div.ok{border-color:var(--good);color:var(--good)}
+</style>
+<section class="screen" id="tuner">
+  <div class="head"><button class="ghost" data-back>Back</button><h1>Tuner</h1></div>
+  <div class="gauge"><div class="note" id="tNote">-</div><div class="sub" id="tSub">Play one string</div><div class="scale"></div><div class="needle" id="tNeedle"></div></div>
+  <div class="strings" id="tStrings"></div>
+  <p class="small dim">Standard tuning, low to high. A string turns green once it's within 5 cents.</p>
+  <button class="hot" id="tunedNext" style="width:100%;display:none">I'm in tune, next</button>
+</section>
+
+<style>
+.bar{position:relative;height:84px;background:var(--tolex);border:1.5px solid var(--line);border-radius:16px;margin:14px 0;overflow:hidden}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#5a4524,var(--panel));width:0}
+.bar .tgt{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--good)}
+.bar .zone{position:absolute;top:0;bottom:0;background:#7fd17a22}
+.bar .lbl{position:absolute;bottom:6px;font-size:12px;color:var(--dim);transform:translateX(-50%)}
+.task{font:700 22px Rubik,sans-serif}
+.msg{font:700 24px Rubik,sans-serif;min-height:34px}
+.pips{display:flex;gap:8px;margin:10px 0}.pips i{flex:1;height:10px;border-radius:5px;background:var(--line)}.pips i.on{background:var(--good)}
+.vstat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.vstat div{background:var(--tolex);border:1.5px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.vstat b{display:block;font:800 26px Rubik,sans-serif}
+canvas.trace{width:100%;height:120px;display:block;background:var(--tolex);border:1.5px solid var(--line);border-radius:16px}
+</style>
+<section class="screen" id="bend">
+  <div class="head"><button class="ghost" data-back>Back</button><h1>Bend Check</h1></div>
+  <div class="task" id="bTask"></div>
+  <div class="dim" id="bHow"></div>
+  <div class="bar" id="bBar"><div class="zone" id="bZone"></div><div class="fill" id="bFill"></div><div class="tgt" id="bTgt"></div></div>
+  <div class="msg" id="bMsg">Pick the note, then bend</div>
+  <div class="pips" id="bPips"></div>
+  <div class="row"><button class="ghost" id="bHear">Hear the target</button><button class="ghost" id="bSkip">Skip this one</button></div>
+</section>
+
+<section class="screen" id="vib">
+  <div class="head"><button class="ghost" data-back>Back</button><h1>Vibrato</h1></div>
+  <p class="dim" style="margin-top:0">Hold any note and shake it. Aim for a steady wobble about 4 to 7 times a second.</p>
+  <canvas class="trace" id="vCan"></canvas>
+  <div class="vstat"><div><b id="vW">-</b><span class="small dim">width (cents)</span></div><div><b id="vR">-</b><span class="small dim">speed (per sec)</span></div><div><b id="vE">-</b><span class="small dim">evenness</span></div></div>
+  <div class="msg" id="vMsg" style="margin-top:12px"></div>
+</section>
+
+<style>
+.hw{position:relative;height:260px;background:var(--tolex);border:1.5px solid var(--line);border-radius:16px;overflow:hidden}
+.hw canvas{position:absolute;inset:0;width:100%;height:100%}
+.pick{display:grid;gap:8px;margin-top:12px}
+.lick{display:flex;align-items:center;justify-content:space-between;background:var(--tolex);color:var(--ink);border:1.5px solid var(--line);text-align:left}
+.lick b{font:700 17px Rubik,sans-serif}.lick .small{color:var(--dim)}
+.lick.sel{border-color:var(--panel)}
+.score{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0}
+.score .big{font-size:40px}
+</style>
+<section class="screen" id="licks">
+  <div class="head"><button class="ghost" data-back>Back</button><h1 id="lTitle">Lick Hero</h1></div>
+  <div class="hw"><canvas id="hwCan"></canvas></div>
+  <div class="score"><div><span class="big" id="lPct">-</span> <span class="dim">hit</span></div><div class="dim" id="lInfo"></div></div>
+  <div class="msg" id="lMsg"></div>
+  <div class="row"><button class="ghost" id="lHear">Hear it</button><button class="hot" id="lPlay">Play</button></div>
+  <div class="pick" id="lPick"></div>
+  <p class="small dim">All licks are in A minor pentatonic, box 1 (5th fret). Hit 85% to speed up 5 bpm. Under 60% slows down 5.</p>
+</section>
+
+<style>
+.res{text-align:center;padding:24px 0}.res .big{font-size:64px;color:var(--panel)}
+.set{display:grid;gap:14px}.set label{display:grid;gap:6px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--panel);height:32px}
+select{font:16px Inter,sans-serif;min-height:48px;border-radius:12px;background:var(--tolex);color:var(--ink);border:1.5px solid var(--line);padding:0 12px}
+.meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--good)}
+</style>
+<section class="screen" id="results">
+  <div class="res"><div class="dim">Session complete</div><div class="big" id="rXp">+0 XP</div><div class="msg" id="rStreak"></div><p class="dim" id="rSum"></p></div>
+  <button class="hot" style="width:100%" data-home>Done</button>
+</section>
+
+<section class="screen" id="settings">
+  <div class="head"><button class="ghost" data-back>Back</button><h1>Settings</h1></div>
+  <div class="set">
+    <label>Mic level (play a note)<div class="meter"><i id="lvl"></i></div></label>
+    <label>Sensitivity <input type="range" id="sens" min="1" max="10" step="1"><span class="small dim">Raise it if quiet notes aren't heard. Lower it if the room noise triggers notes.</span></label>
+    <label>Timing forgiveness <select id="forgive"><option value="0">Strict</option><option value="1">Normal</option><option value="2">Relaxed</option></select></label>
+    <label>Mic delay <input type="range" id="lat" min="0" max="300" step="10"><span class="small dim" id="latTxt"></span></label>
+    <label>Metronome volume <input type="range" id="click" min="0" max="10" step="1"></label>
+    <button class="ghost" id="reset">Reset progress</button>
+  </div>
+</section>
+
+</div>
+
+<script>
+{
+// ---------- storage ----------
+const KEY='lickhero.v1';
+const def={xp:0,streak:0,last:'',bpm:{},sens:6,forgive:1,lat:120,click:6};
+let S=def;
+try{S=Object.assign({},def,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const level=xp=>Math.floor(Math.sqrt(xp/150))+1;
+function drawStats(){$('sStreak').textContent=S.last===today()||S.last===yesterday()?S.streak:0;$('sLevel').textContent=level(S.xp);$('sXp').textContent=S.xp}
+
+// ---------- music helpers ----------
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const OPEN=[40,45,50,55,59,64];               // low E .. high e as MIDI
+const SNAME=['E','A','D','G','B','e'];
+const midiOf=f=>69+12*Math.log2(f/440);
+const freqOf=m=>440*Math.pow(2,(m-69)/12);
+const nameOf=m=>NAMES[((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
+
+// DETECT-START
+// YIN pitch detector for one note at a time. Returns {f, clarity} or null.
+function detectPitch(buf,sr,rmsGate){
+  let rms=0;for(let i=0;i<buf.length;i++)rms+=buf[i]*buf[i];rms=Math.sqrt(rms/buf.length);
+  if(rms<rmsGate)return null;
+  const W=Math.min(1024,buf.length>>1),tMin=Math.max(2,Math.floor(sr/1400)),tMax=Math.min(Math.floor(sr/70),buf.length-W-1);
+  const d=new Float32Array(tMax+1);
+  for(let t=tMin;t<=tMax;t++){let s=0;for(let i=0;i<W;i++){const x=buf[i]-buf[i+t];s+=x*x}d[t]=s}
+  // cumulative mean normalised difference
+  let run=0;const c=new Float32Array(tMax+1);c[0]=1;
+  for(let t=1;t<=tMax;t++){if(t<tMin){c[t]=1;continue}run+=d[t];c[t]=run>0?d[t]*(t-tMin+1)/run:1}
+  let tau=-1;
+  for(let t=tMin+1;t<tMax;t++){if(c[t]<0.15){while(t+1<tMax&&c[t+1]<c[t])t++;tau=t;break}}
+  if(tau<0){let best=1,bt=-1;for(let t=tMin+1;t<tMax;t++)if(c[t]<best){best=c[t];bt=t}if(best>0.35)return null;tau=bt}
+  const a=c[tau-1],b=c[tau],e=c[tau+1],den=a-2*b+e;
+  const shift=den?0.5*(a-e)/den:0;
+  return {f:sr/(tau+Math.max(-1,Math.min(1,shift))),clarity:1-b,rms};
+}
+// DETECT-END
+
+// ---------- audio ----------
+let ctx=null,an=null,buf=null,live=false;
+let pitch=null;           // smoothed {m (midi float), f, t}
+const hist=[];            // recent raw midi for median
+const trace=[];           // {t, m} for vibrato / scoring
+function gate(){return 0.03*Math.pow(0.6,S.sens-1)}
+async function startMic(){
+  if(live)return true;
+  try{
+    ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+    await ctx.resume();
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nomic');
+    const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=ctx.createMediaStreamSource(st);
+    an=ctx.createAnalyser();an.fftSize=4096;src.connect(an);
+    buf=new Float32Array(an.fftSize);
+    live=true;$('micDot').classList.add('live');$('micTxt').textContent='Listening';$('micErr').style.display='none';
+    requestAnimationFrame(loop);
+    return true;
+  }catch(e){
+    const box=$('micErr');box.style.display='block';
+    box.textContent=e&&e.message==='nomic'?"This browser can't reach the mic here. Open the game from its web address in Safari or Chrome.":"Mic access was blocked. Allow the microphone for this site in your browser settings, then tap again.";
+    return false;
+  }
+}
+let lvl=0;
+function loop(){
+  an.getFloatTimeDomainData(buf);
+  const now=ctx.currentTime;
+  let r=0;for(let i=0;i<buf.length;i+=4)r+=buf[i]*buf[i];lvl=Math.sqrt(r/(buf.length/4));
+  const p=detectPitch(buf,ctx.sampleRate,gate());
+  if(p&&p.clarity>0.75&&p.f>70&&p.f<1400){
+    const m=midiOf(p.f);hist.push(m);if(hist.length>3)hist.shift();
+    const med=[...hist].sort((a,b)=>a-b)[hist.length>>1];
+    pitch={m:med,f:freqOf(med),t:now};trace.push({t:now,m:med});
+  }else{hist.length=0;if(pitch&&now-pitch.t>0.12)pitch=null}
+  while(trace.length&&now-trace[0].t>4)trace.shift();
+  tick(now);
+  requestAnimationFrame(loop);
+}
+
+// ---------- sound out (pluck synth + click) ----------
+function pluckBuffer(f,dur){
+  const sr=ctx.sampleRate,n=Math.floor(sr*dur),out=ctx.createBuffer(1,n,sr),d=out.getChannelData(0);
+  const N=Math.max(2,Math.round(sr/f)),ring=new Float32Array(N);
+  for(let i=0;i<N;i++)ring[i]=Math.random()*2-1;
+  let k=0;for(let i=0;i<n;i++){const a=ring[k],b=ring[(k+1)%N];ring[k]=0.4985*(a+b);d[i]=a*0.5;k=(k+1)%N}
+  return out;
+}
+function pluck(m,at,dur,bend){
+  const s=ctx.createBufferSource();s.buffer=pluckBuffer(freqOf(m),Math.max(0.6,dur+0.4));
+  const g=ctx.createGain();g.gain.value=0.9;s.connect(g).connect(ctx.destination);
+  if(bend){s.playbackRate.setValueAtTime(1,at+0.05);s.playbackRate.linearRampToValueAtTime(Math.pow(2,bend/12),at+0.22)}
+  s.start(at);s.stop(at+dur+0.4);
+}
+function click(at,accent){
+  if(!S.click)return;
+  const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=accent?1600:1100;
+  g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(0.06*S.click,at+0.002);g.gain.exponentialRampToValueAtTime(0.0001,at+0.04);
+  o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.05);
+}
+
+// ---------- screens ----------
+let screen='home',session=null;
+function go(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));screen=id;
+  if(id!=='licks')stopLick();
+  if(id==='home')drawStats();
+  if(id==='tuner')$('tunedNext').style.display=session?'block':'none';
+  if(id==='bend')newBend();
+  if(id==='licks')openLicks();
+  if(id==='settings')openSettings();
+  window.scrollTo(0,0);
+}
+document.addEventListener('click',async e=>{
+  const g=e.target.closest('[data-go]');
+  if(g){if(g.dataset.go!=='settings'&&!(await startMic()))return;session=null;go(g.dataset.go);return}
+  if(e.target.closest('[data-back]')){session=null;go('home');return}
+  if(e.target.closest('[data-home]')){go('home')}
+});
+
+// ---------- tuner ----------
+$('tStrings').innerHTML=SNAME.map((n,i)=>`<div id="ts${i}">${n}</div>`).join('');
+const tunedOk=new Set();
+function tickTuner(){
+  if(!pitch){$('tSub').textContent='Play one string';return}
+  let si=0,bd=99;OPEN.forEach((o,i)=>{const dd=Math.abs(pitch.m-o);if(dd<bd){bd=dd;si=i}});
+  const near=Math.round(pitch.m),cents=Math.round((pitch.m-near)*100);
+  $('tNote').textContent=NAMES[((near%12)+12)%12];
+  $('tSub').textContent=(cents>0?'+':'')+cents+' cents'+(bd<1?` · ${SNAME[si]} string`:'');
+  $('tNeedle').style.left=(50+Math.max(-50,Math.min(50,cents))*0.84)+'%';
+  if(bd<0.05&&!tunedOk.has(si)){tunedOk.add(si);$('ts'+si).classList.add('ok')}
+}
+
+// ---------- bend check ----------
+const BENDS=[
+ {s:3,f:7,st:2,txt:'G string, 7th fret',how:'Bend up a whole step, to sound like the 9th fret.'},
+ {s:4,f:8,st:2,txt:'B string, 8th fret',how:'Bend a whole step up to A, the root.'},
+ {s:5,f:8,st:2,txt:'High e, 8th fret',how:'Bend a whole step, to sound like the 10th fret.'},
+ {s:3,f:5,st:2,txt:'G string, 5th fret',how:'Bend a whole step, to sound like the 7th fret.'}
+];
+let B=null;
+function newBend(){
+  const pick=BENDS[Math.floor(Math.random()*BENDS.length)];
+  B=Object.assign({},pick,{from:OPEN[pick.s]+pick.f,ok:0,hold:0,done:B&&screen==='bend'?B.done:0,picked:false});
+  if(!session&&B.done>=5)B.done=0;
+  $('bTask').textContent=pick.txt;$('bHow').textContent=pick.how;
+  const pct=c=>Math.max(0,Math.min(100,c/260*100));
+  $('bTgt').style.left=pct(B.st*100)+'%';
+  $('bZone').style.left=pct(B.st*100-15)+'%';$('bZone').style.width=(pct(B.st*100+15)-pct(B.st*100-15))+'%';
+  $('bPips').innerHTML=Array.from({length:5},(_,i)=>`<i class="${i<B.done?'on':''}"></i>`).join('');
+  $('bMsg').textContent='Pick the note, then bend';
+}
+function tickBend(now,dt){
+  if(!B)return;
+  if(!pitch){$('bFill').style.width='0';if(B.picked&&!B.hold)$('bMsg').textContent='Pick the note, then bend';B.picked=false;B.hold=0;return}
+  const c=(pitch.m-B.from)*100;
+  if(Math.abs(c)<60)B.picked=true;
+  if(!B.picked){$('bMsg').textContent='Find '+nameOf(B.from)+' first';return}
+  $('bFill').style.width=Math.max(0,Math.min(100,c/260*100))+'%';
+  const off=c-B.st*100;
+  if(Math.abs(off)<=15){B.hold+=dt;$('bMsg').textContent='Hold it...';$('bMsg').style.color='var(--good)'}
+  else{B.hold=0;$('bMsg').style.color='';$('bMsg').textContent=c<40?'Bend it up':off<0?'Flat, push a bit more':'Sharp, ease off'}
+  if(B.hold>0.45){
+    B.done++;S.xp+=20;save();$('bMsg').textContent='Nailed it! +20 XP';
+    const d=B.done;B=null;
+    setTimeout(()=>{if(screen!=='bend')return;if(session&&d>=5){session.bends=d;startSessionLicks();return}
+      B={done:d};newBend();if(d>=5&&!session){$('bMsg').textContent='5 in tune. Keep going or head back.'}},900);
+  }
+}
+$('bHear').onclick=()=>{if(!B||!ctx)return;const t=ctx.currentTime+0.05;pluck(B.from,t,1.2,B.st)};
+$('bSkip').onclick=()=>{const d=B?B.done:0;B={done:d};newBend()};
+
+// ---------- vibrato ----------
+function tickVib(now){
+  const cv=$('vCan'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;
+  if(cv.width!==w*dpr){cv.width=w*dpr;cv.height=h*dpr}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const win=trace.filter(p=>now-p.t<2);
+  if(win.length<20||!pitch){$('vMsg').textContent=pitch?'Keep holding...':'Hold a note';return}
+  const mean=win.reduce((a,p)=>a+p.m,0)/win.length;
+  const dev=win.map(p=>({t:p.t,c:(p.m-mean)*100}));
+  g.strokeStyle='#3a332b';g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+  g.strokeStyle='#e0c27a';g.lineWidth=2.5;g.beginPath();
+  dev.forEach((p,i)=>{const x=w-(now-p.t)/2*w,y=h/2-Math.max(-60,Math.min(60,p.c))/60*(h/2-8);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+  const v=vibStats(dev);
+  $('vW').textContent=Math.round(v.width);$('vR').textContent=v.rate.toFixed(1);$('vE').textContent=Math.round(v.even*100)+'%';
+  $('vMsg').textContent=v.width<12?'Barely moving. Push and release more.':v.rate<3.5?'Nice width. Go a little faster.':v.rate>8?'Too fast. Slow the shake down.':v.width>110?'Very wide. Rein it in a bit.':v.even>0.7?'That sounds like Mayer.':'Good speed. Make each wobble the same size.';
+}
+function vibStats(dev){
+  const cs=dev.map(p=>p.c).sort((a,b)=>a-b),q=i=>cs[Math.floor(i*(cs.length-1))];
+  const width=q(0.92)-q(0.08);const cross=[];
+  for(let i=1;i<dev.length;i++)if((dev[i-1].c<0)!==(dev[i].c<0))cross.push(dev[i].t);
+  const span=dev[dev.length-1].t-dev[0].t;const rate=span>0?(cross.length/2)/span:0;
+  const gaps=[];for(let i=1;i<cross.length;i++)gaps.push(cross[i]-cross[i-1]);
+  const gm=gaps.reduce((a,b)=>a+b,0)/(gaps.length||1),gsd=Math.sqrt(gaps.reduce((a,b)=>a+(b-gm)**2,0)/(gaps.length||1));
+  return {width,rate,even:gaps.length>2?Math.max(0,1-gsd/gm):0};
+}
+
+// ---------- lick hero ----------
+// s: string (0 low E .. 5 high e), f: fret, d: beats, b: bend in semitones, s2/f2: second note of a double stop, h: hammer-on into this note
+const LICKS=[
+ {id:'bend',name:'The Bend',notes:[{s:3,f:7,d:2,b:2},{s:4,f:5,d:1},{s:3,f:7,d:1},{s:2,f:7,d:2}]},
+ {id:'run',name:'Run Home',notes:[{s:5,f:8,d:.5},{s:5,f:5,d:.5},{s:4,f:8,d:.5},{s:4,f:5,d:.5},{s:3,f:7,d:.5},{s:3,f:5,d:.5},{s:2,f:7,d:2}]},
+ {id:'ham',name:'Hammer Time',notes:[{s:3,f:5,d:.5},{s:3,f:7,d:.5,h:1},{s:3,f:5,d:1},{s:2,f:7,d:2}]},
+ {id:'dbl',name:'Double Stop',notes:[{s:5,f:5,s2:4,f2:5,d:1},{s:5,f:5,s2:4,f2:5,d:1},{s:5,f:5,s2:4,f2:5,d:2}]},
+ {id:'climb',name:'The Climb',notes:[{s:0,f:5,d:.5},{s:0,f:8,d:.5},{s:1,f:5,d:.5},{s:1,f:7,d:.5},{s:2,f:5,d:.5},{s:2,f:7,d:1.5}]}
+];
+const REPS=3,GAP=2;               // play the lick 3 times, 2 beats apart
+let L=null,cur=LICKS[0];
+const bpmOf=id=>S.bpm[id]||60;
+function openLicks(){
+  if(!session)$('lTitle').textContent='Lick Hero';
+  $('lPick').innerHTML=(session?[]:LICKS).map(l=>`<button class="lick ${l===cur?'sel':''}" data-l="${l.id}"><b>${l.name}</b><span class="small">${bpmOf(l.id)} bpm</span></button>`).join('');
+  $('lPct').textContent='-';$('lMsg').textContent='Tap Hear it, then Play';$('lInfo').textContent=cur.name+' · '+bpmOf(cur.id)+' bpm';
+  drawHW(null);
+}
+$('lPick').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if(!b||L)return;cur=LICKS.find(l=>l.id===b.dataset.l);openLicks()});
+function buildChart(lick,bpm,startAt,reps){
+  const spb=60/bpm,ev=[];let beat=4;   // 4-beat count-in
+  for(let r=0;r<reps;r++){
+    lick.notes.forEach(n=>{
+      const m=[OPEN[n.s]+n.f+(n.b||0)];if(n.s2!=null)m.push(OPEN[n.s2]+n.f2);
+      ev.push({n,t:startAt+beat*spb,dur:n.d*spb,targets:m,res:null});beat+=n.d});
+    beat+=GAP;
+  }
+  return {ev,end:startAt+beat*spb,spb,beats:beat};
+}
+$('lHear').onclick=()=>{if(L||!ctx)return;const bpm=bpmOf(cur.id),t0=ctx.currentTime+0.1,c=buildChart(cur,bpm,t0,1);
+  for(let b=0;b<4;b++)click(t0+b*c.spb,b===0);c.ev.forEach(e=>{pluck(OPEN[e.n.s]+e.n.f,e.t,e.dur,e.n.b);if(e.n.s2!=null)pluck(OPEN[e.n.s2]+e.n.f2,e.t,e.dur)})};
+$('lPlay').onclick=()=>{if(L){stopLick();return}startLick()};
+function startLick(){
+  const bpm=bpmOf(cur.id),t0=ctx.currentTime+0.3,c=buildChart(cur,bpm,t0,REPS);
+  for(let b=0;b<c.beats;b++)click(t0+b*c.spb,b%4===0);
+  L=Object.assign(c,{t0,bpm,lick:cur});$('lPlay').textContent='Stop';$('lMsg').textContent='Count in: 1, 2, 3, 4';$('lPct').textContent='0%';
+}
+function stopLick(){if(!L)return;L=null;$('lPlay').textContent='Play'}
+const WIN=[[0.12,0.22],[0.18,0.32],[0.26,0.45]];
+function tickLick(now){
+  if(!L){drawHW(null);return}
+  const lat=S.lat/1000,[early,late]=WIN[S.forgive];
+  for(const e of L.ev){
+    if(e.res!==null||now-lat<e.t+late+(e.n.b?Math.min(e.dur,0.6):0))continue;
+    const lo=e.t-early,hi=e.t+late+(e.n.b?Math.min(e.dur,0.6):0);
+    const hit=trace.some(p=>{const tt=p.t-lat;return tt>=lo&&tt<=hi&&e.targets.some(m=>Math.abs(p.m-m)<0.45||Math.abs(Math.abs(p.m-m)-12)<0.45)});
+    e.res=hit;
+  }
+  const done=L.ev.filter(e=>e.res!==null),hits=done.filter(e=>e.res).length;
+  if(done.length)$('lPct').textContent=Math.round(hits/done.length*100)+'%';
+  if(now>L.t0+4*L.spb)$('lMsg').textContent=done.length&&done[done.length-1].res?'Nice!':done.length?'Keep going':'Play!';
+  drawHW(now);
+  if(now>L.end+late+0.3)finishLick(hits,L.ev.length);
+}
+function finishLick(hits,total){
+  const pct=Math.round(hits/total*100),id=L.lick.id,old=bpmOf(id);let nb=old,msg;
+  if(pct>=85){nb=Math.min(160,old+5);msg=`${pct}%! Speeding up to ${nb} bpm.`}
+  else if(pct<60){nb=Math.max(45,old-5);msg=`${pct}%. Slowing to ${nb} bpm.`}
+  else msg=`${pct}%. Same speed next time.`;
+  S.bpm[id]=nb;const gained=hits*5+(pct>=85?25:0);S.xp+=gained;save();
+  $('lMsg').textContent=msg+' +'+gained+' XP';stopLick();
+  if(session){session.lickXp+=gained;session.lickPcts.push(pct);session.li++;setTimeout(()=>{if(screen==='licks')nextSessionLick()},2200)}
+  else openLickInfo();
+}
+function openLickInfo(){$('lInfo').textContent=cur.name+' · '+bpmOf(cur.id)+' bpm';[...document.querySelectorAll('#lPick [data-l]')].forEach(b=>{const l=LICKS.find(x=>x.id===b.dataset.l);b.querySelector('.small').textContent=bpmOf(l.id)+' bpm'})}
+function drawHW(now){
+  const cv=$('hwCan'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;
+  if(!w)return;if(cv.width!==Math.round(w*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const top=26,lane=(h-top-14)/5,hitX=Math.max(56,w*0.2);
+  g.font='600 12px Inter,sans-serif';g.textBaseline='middle';
+  for(let i=0;i<6;i++){const y=top+i*lane;g.strokeStyle='#4a4238';g.lineWidth=1+i*0.25;g.beginPath();g.moveTo(26,y);g.lineTo(w,y);g.stroke();g.fillStyle='#a89c86';g.fillText(SNAME[5-i],8,y)}
+  g.fillStyle='#ff5a3633';g.fillRect(hitX-3,top-12,6,h-top);g.fillStyle='#ff5a36';g.fillRect(hitX-1,top-12,2,h-top);
+  const chart=L||buildChart(cur,bpmOf(cur.id),0,1),t=now==null?-1:now-(S.lat/1000)*0;
+  const pxs=Math.max(120,w*0.38)/chart.spb;   // pixels per second
+  const ref=now==null?chart.ev[0].t-1.2:t;
+  if(L&&now<L.t0+4*L.spb){const k=4-Math.floor((now-L.t0)/L.spb);g.fillStyle='#f3ead6';g.font='800 64px Rubik,sans-serif';g.textAlign='center';g.fillText(String(Math.max(1,k)),w*0.6,h/2+6);g.textAlign='left'}
+  for(const e of chart.ev){
+    const x=hitX+(e.t-ref)*pxs,len=Math.max(26,e.dur*pxs-6);if(x>w+10||x+len<0)continue;
+    const notes=[[e.n.s,e.n.f]];if(e.n.s2!=null)notes.push([e.n.s2,e.n.f2]);
+    for(const [s,f] of notes){
+      const y=top+(5-s)*lane;
+      g.fillStyle=e.res===true?'#7fd17a':e.res===false?'#6a3a30':'#e0c27a';
+      g.beginPath();g.roundRect?g.roundRect(x,y-11,len,22,8):g.rect(x,y-11,len,22);g.fill();
+      g.fillStyle='#14110e';g.font='800 14px Rubik,sans-serif';g.fillText(String(f)+(e.n.b?' ↑':'')+(e.n.h?' h':''),x+7,y+1);
+    }
+  }
+  if(pitch&&L){const y=top+lane*2.5;g.fillStyle='#f3ead6';g.font='700 13px Inter,sans-serif';g.fillText('Hearing '+nameOf(pitch.m),w-110,14)}
+}
+
+// ---------- daily session ----------
+$('goSession').onclick=async()=>{if(!(await startMic()))return;
+  const day=new Date().getDate();session={bends:0,lickXp:0,lickPcts:[],li:0,list:[LICKS[day%5],LICKS[(day+2)%5]],xp0:S.xp};
+  tunedOk.clear();document.querySelectorAll('.strings div').forEach(d=>d.classList.remove('ok'));go('tuner');$('tunedNext').style.display='block'};
+$('tunedNext').onclick=()=>{if(!session)return;B={done:0};go('bend')};
+function startSessionLicks(){session.li=0;nextSessionLick()}
+function nextSessionLick(){
+  if(session.li>=session.list.length){endSession();return}
+  cur=session.list[session.li];go('licks');$('lTitle').textContent=`Lick ${session.li+1} of ${session.list.length}`;
+}
+function endSession(){
+  const t=today();if(S.last!==t){S.streak=S.last===yesterday()?S.streak+1:1;S.last=t}
+  S.xp+=100;save();
+  const gained=S.xp-session.xp0;
+  $('rXp').textContent='+'+gained+' XP';$('rStreak').textContent=S.streak+' day streak';
+  $('rSum').textContent=`5 bends in tune. Licks: ${session.lickPcts.map(p=>p+'%').join(', ')}. Level ${level(S.xp)}.`;
+  session=null;go('results');
+}
+
+// ---------- settings ----------
+function openSettings(){$('sens').value=S.sens;$('forgive').value=S.forgive;$('lat').value=S.lat;$('click').value=S.click;$('latTxt').textContent=S.lat+' ms. Raise it if notes you play on time score as late.'}
+$('sens').oninput=e=>{S.sens=+e.target.value;save()};
+$('forgive').onchange=e=>{S.forgive=+e.target.value;save()};
+$('lat').oninput=e=>{S.lat=+e.target.value;save();$('latTxt').textContent=S.lat+' ms. Raise it if notes you play on time score as late.'};
+$('click').oninput=e=>{S.click=+e.target.value;save()};
+$('reset').onclick=()=>{if($('reset').dataset.sure){S=Object.assign({},def,{bpm:{}});save();$('reset').textContent='Progress reset';delete $('reset').dataset.sure;drawStats()}else{$('reset').dataset.sure=1;$('reset').textContent='Tap again to confirm'}};
+
+// ---------- main tick ----------
+let lastT=0;
+function tick(now){
+  const dt=lastT?Math.min(0.1,now-lastT):0;lastT=now;
+  if(screen==='tuner')tickTuner();
+  else if(screen==='bend')tickBend(now,dt);
+  else if(screen==='vib')tickVib(now);
+  else if(screen==='licks')tickLick(now);
+  else if(screen==='settings')$('lvl').style.width=Math.min(100,lvl/gate()*20)+'%';
+}
+new ResizeObserver(()=>{if(screen==='licks'&&!L)drawHW(null)}).observe(document.body);
+drawStats();
+window.__lh={detectPitch,midiOf,LICKS,OPEN,buildChart,vibStats,get S(){return S},get pitch(){return pitch},get L(){return L},get B(){return B},get ctx(){return ctx},go};
+}
+</script>
+</body>
+</html>
